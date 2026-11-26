@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股短线智能选股平台</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+:root{--red:#d93025;--green:#0f9d58;--ink:#1a1d23;--sub:#5c6370;--line:#e3e6eb;--bg:#f5f6f8;--card:#fff;--accent:#1a5fb4;--warn:#b06d00}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.logo{font-size:19px;font-weight:700;color:var(--accent)}
+.status{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#999;display:inline-block}
+.dot.ok{background:var(--green)}.dot.bad{background:var(--red)}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 20px}
+.tabs{display:flex;gap:4px;margin-bottom:18px;border-bottom:2px solid var(--line)}
+.tab{padding:10px 20px;cursor:pointer;font-size:14px;color:var(--sub);border-bottom:2px solid transparent;margin-bottom:-2px;font-weight:600}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.panel{display:none}.panel.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px}
+.card h2{font-size:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+input,select{padding:9px 12px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-family:inherit}
+input[type=text]{flex:1;min-width:240px}
+button{padding:9px 18px;background:var(--accent);color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer;font-weight:600}
+button:hover{opacity:.88}button:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+.preset{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.preset button{background:#f0f4fb;color:var(--accent);border:1px solid #d4e0f0;padding:6px 14px;font-weight:500}
+.preset button:hover{background:#e3ecf8}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{border:1px solid var(--line);padding:8px 9px;text-align:left;white-space:nowrap}
+th{background:#f0f2f5;position:sticky;top:0}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.up{color:var(--red)}.down{color:var(--green)}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;color:#fff}
+.A{background:var(--red)}.B{background:#e8883a}.C{background:#888}.D{background:#b0b0b0}
+.bar{height:6px;background:#edf0f3;border-radius:3px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.msg{padding:12px;border-radius:6px;font-size:13px;margin-bottom:12px}
+.msg.err{background:#fdecea;color:var(--red)}.msg.info{background:#e8f0fb;color:var(--accent)}
+.load{text-align:center;padding:30px;color:var(--sub)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:12px}
+.kpi .k{font-size:11px;color:var(--sub)}.kpi .v{font-size:19px;font-weight:700;margin-top:3px}
+.chart{width:100%;height:300px;margin:14px 0}
+.breakdown{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
+.bd{flex:1;min-width:130px;background:#fafbfc;border:1px solid var(--line);border-radius:6px;padding:10px}
+.bd .n{font-size:11px;color:var(--sub)}.bd .v{font-size:17px;font-weight:700}
+.summary{background:#fafbfc;border:1px solid var(--line);border-radius:6px;padding:14px;font-size:13px;max-height:320px;overflow:auto;white-space:pre-wrap}
+.hint{border-left:3px solid var(--accent);padding:8px 12px;background:#fafbfc;margin:8px 0;font-size:13px}
+.hint.risk{border-left-color:var(--red)}
+.disc{font-size:11px;color:var(--sub);margin-top:14px;padding:10px;background:#fffdf5;border:1px solid #f0e2b8;border-radius:6px}
+@media(max-width:700px){.wrap{padding:14px}header{padding:12px 14px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">📈 A股短线智能选股平台</div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">检测数据源中...</span></div>
+</header>
+<div class="wrap">
+  <div class="tabs">
+    <div class="tab on" data-panel="screen">全市场选股扫描</div>
+    <div class="tab" data-panel="analyze">单股短线分析</div>
+  </div>
+
+  <!-- 选股面板 -->
+  <div class="panel on" id="screen">
+    <div class="card">
+      <h2>选股条件</h2>
+      <div class="preset" id="presets"></div>
+      <div class="row">
+        <input type="text" id="query" placeholder="输入选股条件，如：今日涨幅大于3%且换手率大于5%的A股股票">
+        <select id="limit"><option value="20">返回20只</option><option value="30" selected>返回30只</option><option value="50">返回50只</option></select>
+        <button id="btnScreen">开始扫描</button>
+      </div>
+      <div class="disc">数据源：同花顺 iFinD 智能选股。评分为量价/趋势/资金/风险四维量化排序，仅供研究参考，非投资建议。</div>
+    </div>
+    <div id="screenMsg"></div>
+    <div class="card" id="screenResult" style="display:none">
+      <div class="kpis" id="screenKpis"></div>
+      <div id="chartWrap"><div id="scoreChart" class="chart"></div></div>
+      <div class="row" style="justify-content:space-between;margin:10px 0">
+        <b style="font-size:14px">评分排行</b>
+        <button class="ghost" id="btnExport">导出 CSV</button>
+      </div>
+      <div style="overflow-x:auto"><table id="screenTable"></table></div>
+      <div class="disc" id="screenNote"></div>
+    </div>
+  </div>
+
+  <!-- 单股面板 -->
+  <div class="panel" id="analyze">
+    <div class="card">
+      <h2>个股分析</h2>
+      <div class="row">
+        <input type="text" id="code" placeholder="输入代码或名称，如 300394 或 天孚通信">
+        <button id="btnAnalyze">分析</button>
+      </div>
+      <div class="disc">分析维度：量价动能35% + 趋势结构25% + 资金热度25% - 风险扣分15%。数据缺口按中性处理并标注。</div>
+    </div>
+    <div id="analyzeMsg"></div>
+    <div class="card" id="analyzeResult" style="display:none">
+      <div class="kpis" id="anKpis"></div>
+      <div class="breakdown" id="anBreakdown"></div>
+      <div id="anChart" class="chart" style="height:260px"></div>
+      <h2 style="font-size:15px;margin:16px 0 8px">交易观察框架</h2>
+      <div id="anHint"></div>
+      <h2 style="font-size:15px;margin:16px 0 8px">iFinD 信息摘要</h2>
+      <div class="summary" id="anSummary"></div>
+      <div class="disc" id="anNote"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API='';
+let currentStocks=[];
+let scoreChart=null, anChart=null;
+
+function $(id){return document.getElementById(id)}
+function fmt(v,d=2){return (v==null||v==='')?'-':Number(v).toFixed(d)}
+
+// Tab 切换
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('on'));
+  t.classList.add('on'); $(t.dataset.panel).classList.add('on');
+}));
+
+// 健康检查
+async function checkHealth(){
+  try{
+    const r=await fetch(API+'/api/health'); const j=await r.json();
+    const ok=j.ifind&&j.ifind.ready;
+    $('dot').className='dot '+(ok?'ok':'bad');
+    $('statusText').textContent=ok?('iFinD 已连接 · '+j.ifind.node_version):'iFinD 未就绪 · 请检查密钥/脚本';
+  }catch(e){$('dot').className='dot bad';$('statusText').textContent='后端未启动'}
+}
+
+// 加载预设
+async function loadPresets(){
+  try{
+    const r=await fetch(API+'/api/presets');const list=await r.json();
+    $('presets').innerHTML=list.map(p=>`<button data-q="${p.query.replace(/"/g,'&quot;')}" title="${p.desc}">${p.name}</button>`).join('');
+    document.querySelectorAll('#presets button').forEach(b=>b.addEventListener('click',()=>{$('query').value=b.dataset.q}));
+  }catch(e){}
+}
+
+// 选股扫描
+$('btnScreen').addEventListener('click',async()=>{
+  const q=$('query').value.trim();
+  if(!q){$('screenMsg').innerHTML='<div class="msg err">请输入选股条件</div>';return}
+  const btn=$('btnScreen');btn.disabled=true;btn.textContent='扫描中...';
+  $('screenMsg').innerHTML='<div class="msg info">正在调用 iFinD 智能选股并评分，请稍候...</div>';
+  $('screenResult').style.display='none';
+  try{
+    const r=await fetch(API+'/api/screen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,limit:+$('limit').value})});
+    const j=await r.json();
+    if(!j.ok)throw new Error(j.error||'选股失败');
+    currentStocks=j.stocks||[];
+    renderScreen(j);
+    $('screenMsg').innerHTML='';
+  }catch(e){$('screenMsg').innerHTML='<div class="msg err">'+e.message+'</div>'}
+  finally{btn.disabled=false;btn.textContent='开始扫描'}
+});
+
+function renderScreen(j){
+  $('screenResult').style.display='block';
+  const top=j.stocks[0]||{score:0};
+  const avg=j.stocks.length?Math.round(j.stocks.reduce((a,s)=>a+s.score,0)/j.stocks.length):0;
+  const aCount=j.stocks.filter(s=>s.level==='A').length;
+  $('screenKpis').innerHTML=`
+    <div class="kpi"><div class="k">符合条件股票</div><div class="v">${j.total}</div></div>
+    <div class="kpi"><div class="k">最高评分</div><div class="v up">${top.score}</div></div>
+    <div class="kpi"><div class="k">平均评分</div><div class="v">${avg}</div></div>
+    <div class="kpi"><div class="k">A级强势股</div><div class="v">${aCount}</div></div>`;
+  // 图表：TOP15 评分柱
+  const top15=j.stocks.slice(0,15);
+  if(scoreChart)scoreChart.dispose();
+  scoreChart=echarts.init($('scoreChart'));
+  scoreChart.setOption({
+    tooltip:{trigger:'axis'},grid:{left:80,right:30,top:20,bottom:60},
+    xAxis:{type:'category',data:top15.map(s=>s.name),axisLabel:{rotate:40}},
+    yAxis:{type:'value',max:100,name:'评分'},
+    series:[{type:'bar',data:top15.map(s=>({value:s.score,itemStyle:{color:s.score>=80?'#d93025':s.score>=65?'#e8883a':'#1a5fb4'}})),label:{show:true,position:'top'}}]
+  });
+  // 表格
+  let h='<thead><tr><th>排名</th><th>代码</th><th>名称</th><th>涨幅%</th><th>换手%</th><th>评分</th><th>等级</th><th>量价</th><th>趋势</th><th>资金</th><th>风险</th></tr></thead><tbody>';
+  j.stocks.forEach((s,i)=>{
+    const b=s.breakdown;
+    h+=`<tr><td>${i+1}</td><td>${s.code}</td><td><b>${s.name}</b></td>
+      <td class="num ${s.change_pct>=0?'up':'down'}">${fmt(s.change_pct)}</td>
+      <td class="num">${fmt(s.turnover_pct)}</td>
+      <td class="num"><b>${s.score}</b><div class="bar"><i style="width:${s.score}%"></i></div></td>
+      <td><span class="badge ${s.level}">${s.level}</span> ${s.label}</td>
+      <td class="num">${b.量价动能}</td><td class="num">${b.趋势结构}</td>
+      <td class="num">${b.资金热度}</td><td class="num down">-${b.风险扣分}</td></tr>`;
+  });
+  $('screenTable').innerHTML=h+'</tbody>';
+  $('screenNote').textContent=j.scan_time+' · '+j.disclaimer;
+}
+
+// 导出 CSV
+$('btnExport').addEventListener('click',()=>{
+  if(!currentStocks.length)return;
+  const head=['代码','名称','涨幅%','换手%','评分','等级','量价','趋势','资金','风险扣分'];
+  const rows=currentStocks.map(s=>[s.code,s.name,s.change_pct,s.turnover_pct,s.score,s.level,s.breakdown.量价动能,s.breakdown.趋势结构,s.breakdown.资金热度,s.breakdown.风险扣分]);
+  const csv='\uFEFF'+[head,...rows].map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='短线选股_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+});
+
+// 单股分析
+$('btnAnalyze').addEventListener('click',async()=>{
+  const code=$('code').value.trim();
+  if(!code){$('analyzeMsg').innerHTML='<div class="msg err">请输入股票代码或名称</div>';return}
+  const btn=$('btnAnalyze');btn.disabled=true;btn.textContent='分析中...';
+  $('analyzeMsg').innerHTML='<div class="msg info">正在获取行情与摘要...</div>';
+  $('analyzeResult').style.display='none';
+  try{
+    const r=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
+    const j=await r.json();
+    if(!j.ok)throw new Error(j.error||'分析失败');
+    renderAnalyze(j.stock);$('analyzeMsg').innerHTML='';
+  }catch(e){$('analyzeMsg').innerHTML='<div class="msg err">'+e.message+'</div>'}
+  finally{btn.disabled=false;btn.textContent='分析'}
+});
+
+function renderAnalyze(s){
+  $('analyzeResult').style.display='block';
+  $('anKpis').innerHTML=`
+    <div class="kpi"><div class="k">标的</div><div class="v" style="font-size:15px">${s.name||''} ${s.code||''}</div></div>
+    <div class="kpi"><div class="k">短线评分</div><div class="v ${s.score>=65?'up':''}">${s.score}</div></div>
+    <div class="kpi"><div class="k">等级</div><div class="v"><span class="badge ${s.level}">${s.level}</span> ${s.label}</div></div>
+    <div class="kpi"><div class="k">当日涨幅</div><div class="v ${s.change_pct>=0?'up':'down'}">${fmt(s.change_pct)}%</div></div>`;
+  const b=s.breakdown;
+  $('anBreakdown').innerHTML=`
+    <div class="bd"><div class="n">量价动能 /35</div><div class="v">${b.量价动能}</div></div>
+    <div class="bd"><div class="n">趋势结构 /25</div><div class="v">${b.趋势结构}</div></div>
+    <div class="bd"><div class="n">资金热度 /25</div><div class="v">${b.资金热度}</div></div>
+    <div class="bd"><div class="n">风险扣分 /15</div><div class="v down">-${b.风险扣分}</div></div>`;
+  // 近8日涨幅折线
+  const hist=s.history_changes||[];
+  if(anChart)anChart.dispose();
+  anChart=echarts.init($('anChart'));
+  anChart.setOption({
+    tooltip:{trigger:'axis'},grid:{left:50,right:20,top:20,bottom:40},
+    xAxis:{type:'category',data:hist.map((_,i)=>'T-'+(hist.length-1-i))},
+    yAxis:{type:'value',name:'涨幅%'},
+    series:[{type:'bar',data:hist.map(v=>({value:v,itemStyle:{color:v>=0?'#d93025':'#0f9d58'}}))}]
+  });
+  const h=s.trade_hint||{};
+  $('anHint').innerHTML=`
+    <div class="hint"><b>当前判断：</b>${h.stance||'-'}</div>
+    <div class="hint"><b>观察变量：</b>${h.watch||'-'}</div>
+    <div class="hint risk"><b>风险提示：</b>${h.risk||'-'}</div>
+    <div class="hint">${h.note||''}</div>`;
+  $('anSummary').textContent=s.summary||'暂无摘要数据';
+  $('anNote').textContent=s.analysis_time+' · '+s.data_note+' · 本分析不构成投资建议。';
+}
+
+checkHealth();loadPresets();setInterval(checkHealth,60000);
+</script>
+</body>
+</html>
